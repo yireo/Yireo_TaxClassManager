@@ -45,7 +45,48 @@ final class DefaultTaxClassGuardTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
-    private function createGuard(array $config): DefaultTaxClassGuard
+    #[DataProvider('nonNumericValueProvider')]
+    public function testNonNumericConfigValueDoesNotRefuse(mixed $value): void
+    {
+        $this->createGuard([
+            'default||tax/classes/default_product_tax_class' => $value,
+            'websites|1|tax/classes/default_customer_tax_class' => $value,
+            'stores|2|tax/classes/default_customer_tax_class' => $value,
+        ])->assertCanBeDeleted(0);
+
+        $this->addToAssertionCount(1);
+    }
+
+    public static function nonNumericValueProvider(): array
+    {
+        return [
+            'empty string' => [''],
+            'null' => [null],
+            'text' => ['abc'],
+        ];
+    }
+
+    #[DataProvider('multipleScopesProvider')]
+    public function testEveryWebsiteAndStoreIsChecked(string $configKey): void
+    {
+        $this->expectException(LocalizedException::class);
+
+        $this->createGuard([$configKey => '7'], [1, 3], [2, 5])->assertCanBeDeleted(7);
+    }
+
+    public static function multipleScopesProvider(): array
+    {
+        return [
+            'second website' => ['websites|3|tax/classes/default_product_tax_class'],
+            'second store' => ['stores|5|tax/classes/default_customer_tax_class'],
+        ];
+    }
+
+    /**
+     * @param int[] $websiteIds
+     * @param int[] $storeIds
+     */
+    private function createGuard(array $config, array $websiteIds = [1], array $storeIds = [2]): DefaultTaxClassGuard
     {
         $scopeConfig = $this->createStub(ScopeConfigInterface::class);
         $scopeConfig->method('getValue')->willReturnCallback(
@@ -53,15 +94,23 @@ final class DefaultTaxClassGuardTest extends TestCase
                 => $config[$scopeType . '|' . $scopeCode . '|' . $path] ?? null
         );
 
-        $website = $this->createStub(WebsiteInterface::class);
-        $website->method('getId')->willReturn(1);
+        $websites = [];
+        foreach ($websiteIds as $websiteId) {
+            $website = $this->createStub(WebsiteInterface::class);
+            $website->method('getId')->willReturn($websiteId);
+            $websites[] = $website;
+        }
 
-        $store = $this->createStub(StoreInterface::class);
-        $store->method('getId')->willReturn(2);
+        $stores = [];
+        foreach ($storeIds as $storeId) {
+            $store = $this->createStub(StoreInterface::class);
+            $store->method('getId')->willReturn($storeId);
+            $stores[] = $store;
+        }
 
         $storeManager = $this->createStub(StoreManagerInterface::class);
-        $storeManager->method('getWebsites')->willReturn([$website]);
-        $storeManager->method('getStores')->willReturn([$store]);
+        $storeManager->method('getWebsites')->willReturn($websites);
+        $storeManager->method('getStores')->willReturn($stores);
 
         return new DefaultTaxClassGuard($scopeConfig, $storeManager);
     }
