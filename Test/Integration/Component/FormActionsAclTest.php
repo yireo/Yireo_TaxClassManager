@@ -4,18 +4,17 @@ declare(strict_types=1);
 
 namespace Yireo\TaxClassManager\Test\Integration\Component;
 
-use Laminas\Http\Header\GenericHeader;
-use Laminas\Http\Headers;
-use Loki\Components\Util\Security\AjaxSignature;
 use Magento\Framework\Acl\Builder as AclBuilder;
-use Magento\Framework\App\Request\Http as HttpRequest;
+use Magento\Framework\Message\MessageInterface;
 use Magento\Tax\Api\TaxClassManagementInterface;
 use Magento\Tax\Model\ClassModel;
+use Magento\Tax\Model\ResourceModel\TaxClass\CollectionFactory as TaxClassCollectionFactory;
 use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Fixture\AppIsolation;
 use Magento\TestFramework\Fixture\DbIsolation;
 use Magento\TestFramework\TestCase\AbstractBackendController;
 use Yireo\TaxClassManager\Test\Integration\FixtureTrait\CreateTaxClass;
+use Yireo\TaxClassManager\Test\Integration\FixtureTrait\DispatchLokiUpdate;
 
 /**
  * Post form actions to the Loki Components endpoint, like the tax class form does
@@ -26,6 +25,7 @@ use Yireo\TaxClassManager\Test\Integration\FixtureTrait\CreateTaxClass;
 final class FormActionsAclTest extends AbstractBackendController
 {
     use CreateTaxClass;
+    use DispatchLokiUpdate;
 
     private const FORM_BLOCK = 'yireo-tax-class-manager.form';
 
@@ -68,6 +68,52 @@ final class FormActionsAclTest extends AbstractBackendController
         $this->dispatchFormAction($taxClassId, ['actions' => ['delete'], 'item' => ['class_id' => $taxClassId]]);
 
         $this->assertTrue($this->taxClassExists($taxClassId));
+        $this->assertSame(
+            [
+                'You cannot delete this tax class because it is used in the tax configuration'
+                . ' as a default tax class. Choose another default tax class first.',
+            ],
+            $this->getLokiMessages(MessageInterface::TYPE_ERROR)
+        );
+    }
+
+    public function testSaveActionCreatesNewTaxClass(): void
+    {
+        $className = 'New Integration Tax Class ' . uniqid();
+
+        $this->dispatchFormAction(
+            0,
+            [
+                'actions' => ['save'],
+                'item' => ['class_name' => $className, 'class_type' => TaxClassManagementInterface::TYPE_PRODUCT],
+            ],
+            false
+        );
+
+        $taxClasses = $this->getTaxClassesByName($className);
+        $this->assertCount(1, $taxClasses);
+        $this->assertSame(TaxClassManagementInterface::TYPE_PRODUCT, $taxClasses[0]->getClassType());
+    }
+
+    public function testSaveActionRefusesDuplicateName(): void
+    {
+        $taxClass = $this->createTaxClass(TaxClassManagementInterface::TYPE_CUSTOMER);
+
+        $this->dispatchFormAction(
+            0,
+            [
+                'actions' => ['save'],
+                'item' => [
+                    'class_name' => $taxClass->getClassName(),
+                    'class_type' => TaxClassManagementInterface::TYPE_CUSTOMER,
+                ],
+            ],
+            false
+        );
+
+        $this->assertCount(1, $this->getTaxClassesByName($taxClass->getClassName()));
+        $this->assertNotEmpty($this->getLokiMessages(MessageInterface::TYPE_ERROR));
+        $this->assertEmpty($this->getLokiMessages(MessageInterface::TYPE_SUCCESS));
     }
 
     public function testSaveActionRenamesTaxClass(): void
@@ -130,30 +176,19 @@ final class FormActionsAclTest extends AbstractBackendController
             $handles[] = 'yireo_taxclassmanager_taxclass_form_edit';
         }
 
-        $payload = [
-            'targets' => [],
-            'handles' => $handles,
-            'pageHandles' => [],
-            'updates' => [['blockName' => self::FORM_BLOCK, 'update' => $update]],
-            'request' => ['params' => ['id' => $taxClassId]],
-        ];
+        $params = $taxClassId > 0 ? ['id' => $taxClassId] : [];
+        $this->dispatchLokiUpdate(self::FORM_BLOCK, $handles, $update, $params);
+    }
 
-        $payload['signature'] = $this->_objectManager->get(AjaxSignature::class)->sign([
-            'handles' => $payload['handles'],
-            'pageHandles' => $payload['pageHandles'],
-            'request' => $payload['request'],
-        ]);
+    /**
+     * @return ClassModel[]
+     */
+    private function getTaxClassesByName(string $className): array
+    {
+        $collection = $this->_objectManager->get(TaxClassCollectionFactory::class)->create();
+        $collection->addFieldToFilter('class_name', $className);
 
-        $headers = new Headers();
-        $headers->addHeader(GenericHeader::fromString('X-Alpine-Request: 1'));
-
-        /** @var HttpRequest $request */
-        $request = $this->getRequest();
-        $request->setHeaders($headers);
-        $request->setMethod(HttpRequest::METHOD_POST);
-        $request->setContent((string)json_encode($payload));
-
-        $this->dispatch($this->uri);
+        return array_values($collection->getItems());
     }
 
     private function loadFromDatabase(int $taxClassId): ClassModel
