@@ -118,6 +118,17 @@ test.describe('Tax class grid', function () {
             await expect(getRow(page, customerClass)).toHaveCount(0);
         });
 
+        test('does not offer inline editing of the name or type', async function ({page}) {
+            await searchGrid(page, customerClass);
+            const row = getRow(page, customerClass);
+
+            await row.getByText(customerClass, {exact: true}).dblclick();
+            await row.getByText('Customer', {exact: true}).dblclick();
+
+            await expect(row.locator('input:not([data-row-id]), select')).toHaveCount(0);
+            await expect(page.locator('[x-data="LokiAdminInlineEditComponent"]')).toHaveCount(0);
+        });
+
         test('opens the edit form from a row', async function ({page}) {
             await searchGrid(page, customerClass);
             await getRow(page, customerClass).getByRole('link', {name: 'Edit'}).click();

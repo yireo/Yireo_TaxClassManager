@@ -14,6 +14,7 @@ import {
     waitForGrid,
     waitForForm,
     waitForLokiPost,
+    expectMessage,
     uniqueName,
     GRID_PATH,
 } from '@yireo-taxclassmanager/tax-class-manager';
@@ -65,6 +66,28 @@ test.describe('Tax class form', function () {
 
         await expect(page).not.toHaveURL(new RegExp(GRID_PATH));
         await expect(page.locator('input[data-name="class_name"]')).toBeVisible();
+    });
+
+    test('does not save a second tax class with the same name and type', async function ({page}) {
+        const name = uniqueName('PW Duplicate');
+        createdNames.push(name);
+        await createTaxClass(page, name, 'CUSTOMER');
+
+        await clickButton(page, 'Add New Tax Class');
+        await waitForForm(page);
+        await fillName(page, name);
+        await page.locator('select[data-name="class_type"]').selectOption('CUSTOMER');
+
+        const response = waitForLokiPost(page);
+        await clickButton(page, 'Save & Close');
+        await response;
+
+        await expectMessage(page, 'error', 'A class with the same name already exists for ClassType CUSTOMER.');
+        await expect(page).not.toHaveURL(new RegExp(GRID_PATH));
+
+        await gotoGrid(page);
+        await searchGrid(page, name);
+        await expect(getRows(page)).toHaveCount(1);
     });
 
     test.describe('editing an existing tax class', function () {

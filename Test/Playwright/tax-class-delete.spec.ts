@@ -13,6 +13,7 @@ import {
     clickRowDelete,
     clickButton,
     expectMessage,
+    waitForLokiPost,
     uniqueName,
     GRID_PATH,
 } from '@yireo-taxclassmanager/tax-class-manager';
@@ -91,6 +92,48 @@ test.describe('Deleting tax classes', function () {
         await expectMessage(page, 'success', '2 tax class(es) have been deleted.');
         await searchGrid(page, prefix);
         await expect(getRows(page)).toHaveCount(0);
+    });
+
+    test('refuses to delete the default product tax class from the edit form', async function ({page}) {
+        await resetGrid(page);
+        await openEditForm(page, 'Taxable Goods');
+
+        const response = waitForLokiPost(page);
+        await clickButton(page, 'Delete');
+        await response;
+
+        await expectMessage(page, 'error', /used in the tax configuration as a default tax class/);
+        await expect(page).not.toHaveURL(new RegExp(GRID_PATH));
+
+        await gotoGrid(page);
+        await searchGrid(page, 'Taxable Goods');
+        await expect(getRow(page, 'Taxable Goods')).toHaveCount(1);
+    });
+
+    test('reports a tax class in use while the mass action deletes the others', async function ({page}) {
+        const name = uniqueName('PW Mass Delete Retail Customer');
+        createdNames.push(name);
+        await createTaxClass(page, name, 'CUSTOMER');
+
+        await resetGrid(page);
+        await searchGrid(page, 'Retail Customer');
+        const retailCustomerRow = getRows(page).filter({has: page.getByText('Retail Customer', {exact: true})});
+        const retailCustomerId = await retailCustomerRow.locator('input[data-row-id]').getAttribute('data-row-id');
+        await retailCustomerRow.locator('input[data-row-id]').check();
+        await getRow(page, name).locator('input[data-row-id]').check();
+
+        await expect(page.getByText(/records found/)).toContainText('(2 selected)');
+        await page.locator('button[title="Select Items"]').click();
+        await page.locator('.action-menu-items').getByText('Delete', {exact: true}).click();
+
+        await expect(page).toHaveURL(new RegExp(GRID_PATH));
+        await expectMessage(page, 'success', '1 tax class(es) have been deleted.');
+        await expectMessage(page, 'error', `Tax class ${retailCustomerId}: You cannot delete this tax class`);
+
+        await searchGrid(page, name);
+        await expect(getRows(page)).toHaveCount(0);
+        await searchGrid(page, 'Retail Customer');
+        await expect(page.locator(`input[data-row-id="${retailCustomerId}"]`)).toHaveCount(1);
     });
 
     test('refuses to delete a tax class that is still in use', async function ({page}) {
