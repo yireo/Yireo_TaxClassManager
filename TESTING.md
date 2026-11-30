@@ -1,7 +1,8 @@
 # Testing
 
 ## Unit tests
-The folder `Test/Unit` contains PHPUnit unit tests for the controllers and the `ClassTypeOptions` view model.
+The folder `Test/Unit` contains PHPUnit unit tests for the controllers, the `DefaultTaxClassGuard` service, the
+`ProtectDefaultTaxClassPlugin` plugin, the `TaxClassItemConvertor` and the `ClassTypeOptions` view model.
 
 ## Integration tests
 The folder `Test/Integration` contains Magento integration tests. They require `yireo/magento2-integration-test-helper`
@@ -11,10 +12,14 @@ and are run from the Magento root:
     ../../../vendor/bin/phpunit ../../../vendor/yireo/magento2-tax-class-manager/Test/Integration
 
 The controller tests (`Test/Integration/Controller`) dispatch the real admin actions with an admin session and check
-access control, rendered pages, redirects, session messages and whether tax classes were actually deleted.
+access control, rendered pages, redirects, session messages and whether tax classes were actually deleted. The component
+tests (`Test/Integration/Component`) post signed updates to the Loki Components endpoint, like the grid and form do in
+the browser. The other tests cover the `DefaultTaxClassGuard` with the real store configuration and the registration of
+the `ProtectDefaultTaxClassPlugin`.
 
 ## Playwright tests
-The folder `Test/Playwright` contains Playwright tests for the admin grid and form. They are run with the Playwright
+The folder `Test/Playwright` contains Playwright tests for the admin grid and form. This module only adds Admin Panel
+pages, so there are no separate tests for Luma or Hyvä: the storefront theme does not affect these pages. They are run with the Playwright
 setup of the `loki/magento2-functional-tests` package:
 
     composer require loki/magento2-functional-tests
