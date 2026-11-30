@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yireo\TaxClassManager\Test\Integration\Component;
 
+use Loki\AdminComponents\Grid\BookmarkLoader;
 use Magento\Tax\Api\TaxClassManagementInterface;
 use Magento\Tax\Model\ClassModel;
 use Magento\TestFramework\Fixture\AppArea;
@@ -26,7 +27,24 @@ final class GridActionsTest extends AbstractBackendController
 
     private const GRID_BLOCK = 'yireo-tax-class-manager.grid';
 
+    private const NAMESPACE = 'yireo_tax_class_manager_listing';
+
     protected $uri = 'backend/loki_components/index/html';
+
+    /**
+     * The first visit of the grid page stores its columns in a bookmark, so create that bookmark first
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $columns = [];
+        foreach (['class_id', 'class_name', 'class_type'] as $columnName) {
+            $columns[$columnName] = ['visible' => 1];
+        }
+
+        $this->_objectManager->get(BookmarkLoader::class)->createBookmark(self::NAMESPACE, ['columns' => $columns]);
+    }
 
     public function testAclHasAccess(): void
     {
